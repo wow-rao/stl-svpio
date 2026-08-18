@@ -57,6 +57,7 @@ class PointMassTrialResult:
     satisfied: bool
     num_particles: int
     num_iterations: int
+    true_robustness: float
 
 
 def _conjunction(formulas):
@@ -195,7 +196,8 @@ def build_pointmass_problem(config: dict[str, Any], seed: int) -> PointMassProbl
         )
     )
     is_multiagent = task.startswith("multiagent_")
-    reset_key = jax.random.PRNGKey(seed + 123)
+    scene_seed = int(config.get("scene_seed", seed))
+    reset_key = jax.random.PRNGKey(scene_seed + 123)
 
     if is_multiagent:
         world = (-10.0, 10.0) if task in {"multiagent_corridor", "multiagent_sync_goals"} else (-5.0, 5.0)
@@ -204,14 +206,14 @@ def build_pointmass_problem(config: dict[str, Any], seed: int) -> PointMassProbl
             world_low=(world[0], world[0]),
             world_high=(world[1], world[1]),
             dt=dt,
-            seed=seed,
+            seed=scene_seed,
             num_obstacles=int(config.get("num_obstacles", 0)),
             num_zones=int(config.get("num_zones", 3 if task == "multiagent_button" else 1)),
         )
     else:
         env = PointMass2DEnv(
             dt=dt,
-            seed=seed,
+            seed=scene_seed,
             num_obstacles=int(config.get("num_obstacles", 4)),
             num_zones=int(config.get("num_zones", 2)),
         )
@@ -416,6 +418,7 @@ def run_pointmass_trial(
     robustness = float(
         problem.stl_specification.robustness(trace, approx_method=approx_method, temperature=stl_temperature)
     )
+    true_robustness = float(problem.stl_specification.robustness(trace, approx_method="true"))
     satisfied = bool(problem.stl_specification.eval(trace))
     return PointMassTrialResult(
         task_id=task_id,
@@ -424,6 +427,7 @@ def run_pointmass_trial(
         sampling_seed=sampling_seed,
         runtime_ms=float(runtime_ms),
         robustness=robustness,
+        true_robustness = true_robustness, 
         satisfied=satisfied,
         num_particles=num_particles,
         num_iterations=num_iterations,

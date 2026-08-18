@@ -8,7 +8,7 @@ base:
   seed: 0
   task: single_default
   stl_approx_method: logsumexp
-  stl_temperature: 200.0
+  stl_temperature: 8.0
 methods:
   stl_svpio:
     num_samples: 10
@@ -18,8 +18,9 @@ methods:
     svgd_iters: 20
     svgd_selection_mode: best
     svgd_step_anneal: exp
-    svgd_step_final: 0.1
-    svgd_step_size: 500.0
+    svgd_step_final: 0.9061219970388112
+    svgd_step_size: 910.172348945071
+    stl_temperature: 8.483839075094636
   mppi:
     num_samples: 10
     sampling_mode: truncated_gaussian
@@ -38,6 +39,7 @@ methods:
     svgd_iters: 200
     svgd_step_size: 0.06
     stl_temperature: null
+    stl_approx_method: "true"
   dpi:
     num_samples: 1024
     sampling_mode: truncated_gaussian
@@ -48,6 +50,7 @@ methods:
     dpi_shrink_factor: 0.5
     dpi_min_temperature: 0.01
     stl_temperature: null
+    stl_approx_method: "true"
   stlcg_gradient_descent:
     num_samples: 1
     sampling_mode: uniform
@@ -55,4 +58,5 @@ methods:
     stl_gd_iters: 200
     stl_gd_step_size: 0.05
     stl_temperature: null
+    stl_approx_method: "true"
 

@@ -9,10 +9,10 @@ import yaml
 from stl_svpio.tasks.pointmass import run_pointmass_trial, summarize_trials, write_summary_csv
 
 METHOD_CONFIGS = {
-    "stl_svpio": "stl_svpio_pointmass.yaml",
+    "stl_svpio": "stl_svpio_pointmass.yaml", 
     "svmpc": "svmpc_pointmass.yaml",
     "dpi": "dpi_pointmass.yaml",
-    "stlcg_gradient_descent": "stlcg_gradient_descent_pointmass.yaml",
+    "stlcg_gradient_descent": "stlcg_gradient_descent_pointmass.yaml"
 }
 
 
@@ -22,7 +22,17 @@ def _repo_root() -> Path:
 
 def _load_presets(path: Path) -> dict[str, dict]:
     payload = yaml.safe_load(path.read_text(encoding="utf-8"))
-    return {str(item["id"]): dict(item["args"]) for item in payload["presets"]}
+    presets = {}
+    for item in payload["presets"]:
+        args = dict(item["args"])
+        # Preset keys declared as siblings of `args` (e.g. scene_seed) were
+        # previously discarded; fold them in without overriding explicit args.
+        for key, value in item.items():
+            if key in ("id", "args"):
+                continue
+            args.setdefault(key, value)
+        presets[str(item["id"])] = args
+    return presets
 
 
 def main(argv: list[str] | None = None) -> None:
