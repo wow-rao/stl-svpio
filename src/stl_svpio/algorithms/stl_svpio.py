@@ -116,6 +116,10 @@ class STLSVPIOOptimizer:
         return MPPIController.pointmass2d_dynamics(dt)
 
     @staticmethod
+    def quadrotor_dynamics(dt: float) -> Callable[[jnp.ndarray, jnp.ndarray], jnp.ndarray]:
+        return MPPIController.quadrotor_dynamics(dt)
+
+    @staticmethod
     def pointmass2d_multiagent_dynamics(
         num_agents: int,
         dt: float,

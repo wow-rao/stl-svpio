@@ -35,6 +35,28 @@ def _inside_circle_trace(trace: jnp.ndarray, center: jnp.ndarray, radius: float,
     return (radius - margin) - jnp.linalg.norm(pos - center, axis=-1)
 
 
+def _outside_vertical_cylinder_trace(
+    trace: jnp.ndarray,
+    center_xy: jnp.ndarray,
+    radius: float,
+    margin: float,
+) -> jnp.ndarray:
+    pos = trace[:, 3:5]
+    return jnp.linalg.norm(pos - center_xy, axis=-1) - (radius + margin)
+
+
+def _inside_landing_disk_trace(
+    trace: jnp.ndarray,
+    center_xy: jnp.ndarray,
+    radius: float,
+    margin: float,
+    max_altitude: float,
+) -> jnp.ndarray:
+    xy_term = (radius - margin) - jnp.linalg.norm(trace[:, 3:5] - center_xy, axis=-1)
+    z_term = max_altitude - trace[:, 5]
+    return jnp.minimum(xy_term, z_term)
+
+
 def _joint_agent_pos_trace(trace: jnp.ndarray, agent_id: int) -> jnp.ndarray:
     start = 4 * int(agent_id)
     return trace[:, start : start + 2]
@@ -249,6 +271,74 @@ def quad_full_task_spec(
         margin=goal_margin,
     )
     return _conjunction([safe, goal1, goal2])
+
+
+def crazyflie_reach_avoid_land_spec(
+    horizon: int,
+    goal_center: jnp.ndarray,
+    goal_radius: float,
+    obstacle_center: jnp.ndarray,
+    obstacle_radius: float,
+    cruise_altitude: float = 0.8,
+    climb_deadline: int | None = None,
+    landing_altitude: float = 0.1,
+    stay_steps: int = 3,
+    ground_margin: float = 0.05,
+    obstacle_margin: float = 0.0,
+    goal_margin: float = 0.0,
+):
+    """Reach-avoid-land task for the linearized quadrotor state [vx, vy, vz, x, y, z].
+
+    The quadrotor starts on the ground, must climb to ``cruise_altitude`` within
+    ``climb_deadline`` steps, always stay outside a vertical cylinder (treated as
+    infinitely tall) and above the ground, and eventually dwell inside the circular
+    goal region below ``landing_altitude`` for ``stay_steps`` steps.
+    """
+
+    if horizon <= 0:
+        raise ValueError("horizon must be positive.")
+    if stay_steps <= 0:
+        raise ValueError("stay_steps must be positive.")
+    if stay_steps > horizon:
+        raise ValueError(f"Horizon {horizon} too short for stay_steps={stay_steps}.")
+    if climb_deadline is None:
+        climb_deadline = max(horizon // 4, 1)
+    if not 0 <= climb_deadline <= horizon - 1:
+        raise ValueError(f"climb_deadline={climb_deadline} must lie in [0, {horizon - 1}].")
+
+    goal_c = jnp.asarray(goal_center, dtype=jnp.float32)
+    obstacle_c = jnp.asarray(obstacle_center, dtype=jnp.float32)
+
+    outside_cylinder = Predicate(
+        "crazyflie_outside_cylinder",
+        lambda tr, c=obstacle_c, r=float(obstacle_radius): _outside_vertical_cylinder_trace(
+            tr, c, r, obstacle_margin
+        ),
+    )
+    safe = Always(outside_cylinder > 0.0, interval=[0, horizon - 1])
+
+    above_ground = Predicate(
+        "crazyflie_above_ground",
+        lambda tr, m=float(ground_margin): tr[:, 5] + m,
+    )
+    above = Always(above_ground > 0.0, interval=[0, horizon - 1])
+
+    at_cruise = Predicate(
+        "crazyflie_at_cruise_altitude",
+        lambda tr, h=float(cruise_altitude): tr[:, 5] - h,
+    )
+    takeoff = Eventually(at_cruise > 0.0, interval=[0, climb_deadline])
+
+    in_landing_disk = Predicate(
+        "crazyflie_inside_landing_disk",
+        lambda tr, c=goal_c, r=float(goal_radius), z=float(landing_altitude): _inside_landing_disk_trace(
+            tr, c, r, goal_margin, z
+        ),
+    )
+    dwell = Always(in_landing_disk > 0.0, interval=[0, stay_steps - 1])
+    land = Eventually(dwell, interval=[0, horizon - stay_steps])
+
+    return _conjunction([safe, above, takeoff, land])
 
 
 def pointmass_always_outside_obstacles(
@@ -1663,6 +1753,7 @@ def pointmass_multiagent_leader_follow_spec(
 
 __all__ = [
     "crazyflie_backflip_spec",
+    "crazyflie_reach_avoid_land_spec",
     "quad_always_outside_obstacles",
     "quad_eventually_goal1_first_half",
     "quad_eventually_goal2_second_half",
